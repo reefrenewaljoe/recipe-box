@@ -1,0 +1,39 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets.*
+credentials*.json
+client_secret*.json
+service-account*.json
+token*.json
+.clasprc.json
+
+# Dependencies
+node_modules/
+
+# Large or personal data files
+old-recipes-import.json
+*.csv
+*.xlsx
+*.zip
+*.pdf
+*.gif
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.mp4
+*.mov
+
+# Editor and OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

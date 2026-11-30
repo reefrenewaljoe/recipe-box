@@ -71,3 +71,4 @@ The app opens with the link already imported. (On Android the same `?url=` trick
 - Categories come from the subfolders in your shared folder (including one level of sub-subfolders, shown as `Desserts › Cakes & Cheesecakes`). Make a new one with **＋ New category…** in the dropdown, or just create a subfolder in Drive.
 - The **Recipe Index** spreadsheet is what the app reads to list recipes. Add, move and delete recipes through the app so it stays in sync. If you delete a Doc straight from Drive, also delete its row in the spreadsheet.
 - **Updating the code later:** paste in the new code, then **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The URL stays the same.
+- **GitHub backup:** this folder is a private GitHub repo. Changes made with Claude Code are committed and pushed automatically when Claude finishes a reply.

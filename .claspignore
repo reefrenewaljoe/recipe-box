@@ -1,0 +1,4 @@
+# Only the server goes to Apps Script. The app's screen (docs/) is served by GitHub Pages.
+**/**
+!Code.gs
+!appsscript.json

@@ -1,0 +1,72 @@
+# Sends Code.gs and appsscript.json to Google Apps Script and publishes them as a new
+# version of the existing web app deployment, so the /exec link never changes.
+# Runs on every change to those files on main, or by hand from the Actions tab.
+#
+# Needs (see README, "Automatic server updates"):
+#   secret   CLASPRC_JSON               - the clasp login file (~/.clasprc.json)
+#   variable APPS_SCRIPT_ID             - Apps Script > Project Settings > Script ID
+#   variable APPS_SCRIPT_DEPLOYMENT_ID  - the part of the /exec link between /s/ and /exec
+name: Deploy server to Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Code.gs
+      - appsscript.json
+      - .claspignore
+      - .github/workflows/deploy-apps-script.yml
+  workflow_dispatch:
+
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLASP: npx --yes @google/clasp@2.4.2
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check settings
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ vars.APPS_SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ vars.APPS_SCRIPT_DEPLOYMENT_ID }}
+        run: |
+          missing=0
+          [ -n "$CLASPRC_JSON" ]  || { echo "::error::Missing secret CLASPRC_JSON (README: Automatic server updates)."; missing=1; }
+          [ -n "$SCRIPT_ID" ]     || { echo "::error::Missing variable APPS_SCRIPT_ID."; missing=1; }
+          [ -n "$DEPLOYMENT_ID" ] || { echo "::error::Missing variable APPS_SCRIPT_DEPLOYMENT_ID."; missing=1; }
+          exit $missing
+
+      - name: Sign in to Apps Script
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ vars.APPS_SCRIPT_ID }}
+        run: |
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+
+      - name: Upload Code.gs and appsscript.json
+        run: $CLASP push --force
+
+      - name: Publish as a new version of the web app
+        env:
+          DEPLOYMENT_ID: ${{ vars.APPS_SCRIPT_DEPLOYMENT_ID }}
+        run: $CLASP deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
+
+      - name: Remove login file
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"

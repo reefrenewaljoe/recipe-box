@@ -17,36 +17,54 @@ Family Recipes/            ← your shared folder
 
 In the app you can search by name or ingredient, filter by category, tick off ingredients while cooking, move a recipe to another category, or delete it.
 
-It runs on Google Apps Script under your Google account, so there's nothing to install from an app store and nothing to pay for.
+It has two parts, and neither costs anything:
 
-## One-time setup (about 10 minutes, on a computer)
+- **The server** is a Google Apps Script ([Code.gs](Code.gs)) that runs under your Google account. It downloads recipes and does all the work in Drive.
+- **The app's screen** ([docs/](docs)) is a web page hosted on **GitHub Pages**. You add it to your phone's home screen like an app. It talks to the server over the internet, and every request carries a **passcode** so nobody else can touch your recipes.
 
-### 1. Create the script
-1. Go to <https://script.google.com> and click **New project**. Name it `Recipe Box`.
+## One-time setup (about 15 minutes, on a computer)
+
+### 1. Set up the server
+1. Go to <https://script.google.com> and open the **Recipe Box** project (or click **New project** and name it `Recipe Box`).
 2. Replace everything in `Code.gs` with the contents of [Code.gs](Code.gs).
-3. Click **＋** next to *Files* → **HTML**, name it `Index` (no `.html`), and paste in [Index.html](Index.html).
-4. Click the ⚙️ **Project Settings** icon, tick **Show "appsscript.json" manifest file in editor**, go back to the editor, and replace `appsscript.json` with [appsscript.json](appsscript.json). (Change the time zone if you like.)
+3. Click the ⚙️ **Project Settings** icon, tick **Show "appsscript.json" manifest file in editor**, go back to the editor, and replace `appsscript.json` with [appsscript.json](appsscript.json). (Change the time zone if you like.)
+4. If the project has an **Index** file from the old version, you can delete it (⋮ next to it → **Delete**). It isn't used any more.
 5. Click 💾 **Save**.
 
-### 2. Deploy it as a web app
-1. Click **Deploy → New deployment**. Click the ⚙️ next to *Select type* and choose **Web app**.
-2. Set **Execute as: Me** and **Who has access:**
-   - **Only myself** if you're the only one adding recipes, or
-   - **Anyone with Google account** if family members should be able to add recipes too. (Anyone who has the link can then use it, so only share the link with people you trust.)
-3. Click **Deploy**, then **Authorize access**. Google will warn *"Google hasn't verified this app"* — that's expected for your own script. Click **Advanced → Go to Recipe Box (unsafe)** → **Allow**.
-4. Copy the **Web app URL** (ends in `/exec`). That's your app.
+### 2. Choose a passcode
+1. Still in Apps Script, click ⚙️ **Project Settings** and scroll to **Script properties** → **Add script property**.
+2. Property: `APP_PASSCODE`. Value: a passcode of **at least 6 characters** that isn't used anywhere else, such as three random words. Click **Save script properties**.
 
-### 3. Point it at your shared folder
-1. Open the web app URL. It opens on the Settings screen.
+Each phone asks for this passcode once and remembers it. To change it later, edit the value here; every phone will ask for the new one. After 10 wrong tries in 15 minutes the server refuses everyone for a while.
+
+### 3. Deploy the server
+1. Click **Deploy → Manage deployments**, then ✏️ on your web app (or **Deploy → New deployment** → ⚙️ → **Web app** if there's none yet).
+2. Set **Execute as: Me** and **Who has access: Anyone**. (*Anyone* is needed so the GitHub Pages app can reach it without a Google sign-in. The passcode is what keeps others out.)
+3. Version: **New version** → **Deploy**. The first time, click **Authorize access** → **Advanced → Go to Recipe Box (unsafe)** → **Allow**. That warning is expected for your own script.
+4. Copy the **Web app URL** (ends in `/exec`).
+
+### 4. Connect the app to the server
+1. Open [docs/config.js](docs/config.js) and paste the `/exec` link between the quotes.
+2. Save it and push it to GitHub (Claude Code does this for you).
+
+### 5. Turn on GitHub Pages
+1. On GitHub, open the repo → **Settings → Pages**.
+2. Under *Build and deployment*: **Source: Deploy from a branch**, **Branch: main**, folder **/docs** → **Save**.
+3. After a minute the page shows your app's address, like `https://<your-user>.github.io/recipe-box/`.
+
+On a free GitHub account, Pages only works for a **public** repository, and the Pages site itself can always be opened by anyone with the address. That's fine: the code has no secrets, your recipes stay in Google Drive, and the server answers nothing without the passcode.
+
+### 6. Point it at your shared folder (first time only)
+1. Open the app address, enter the passcode. If no folder is set yet it opens on Settings.
 2. In Google Drive, open your shared recipe folder, copy its link from the address bar, paste it in, and tap **Use this folder**.
 
-The folder can be in My Drive (shared with others) or in a Shared Drive — your account just needs edit access.
+The folder can be in My Drive (shared with others) or in a Shared Drive — the Google account that owns the script just needs edit access.
 
-### 4. Put it on your phones
-- **iPhone:** open the web app URL in **Safari** → Share button → **Add to Home Screen**.
-- **Android:** open it in **Chrome** → ⋮ menu → **Add to Home screen**.
+### 7. Put it on your phones
+- **iPhone:** open the app address in **Safari** → Share button → **Add to Home Screen**.
+- **Android:** open it in **Chrome** → ⋮ menu → **Add to Home screen** (or **Install app**).
 
-You'll need to be signed in to Google in that browser.
+No Google sign-in is needed on the phone. If you used the old Apps Script link on your home screen, delete that icon.
 
 ## Using it
 1. Copy a recipe link (from Safari, Chrome, Instagram, wherever).
@@ -60,15 +78,15 @@ This lets you tap **Share → Save Recipe** from any recipe page:
 1. Open the **Shortcuts** app → **＋**.
 2. Tap the ⓘ at the bottom → turn on **Show in Share Sheet**, and set it to receive **URLs** and **Safari web pages**.
 3. Add the action **URL Encode** (input: *Shortcut Input*).
-4. Add the action **Open URLs** with: `YOUR_WEB_APP_URL?url=` followed by the *URL Encoded Text* variable.
+4. Add the action **Open URLs** with your app address followed by `?url=` and the *URL Encoded Text* variable, e.g. `https://<your-user>.github.io/recipe-box/?url=`.
 5. Name it `Save Recipe`.
 
 The app opens with the link already imported. (On Android the same `?url=` trick works with the free *HTTP Shortcuts* app, or just copy and paste.)
 
 ## Notes
-- Google shows a small *"This application was created by a Google Apps Script user"* bar on top of the page. That's normal for Apps Script web apps.
 - **Recipes you drop straight into Drive** (PDFs, photos, Docs) show up after **Settings → Find new files in Drive**. They're linked to the original file. Photos named `Name pt.1`, `Name pt.2` become one recipe.
 - Categories come from the subfolders in your shared folder (including one level of sub-subfolders, shown as `Desserts › Cakes & Cheesecakes`). Make a new one with **＋ New category…** in the dropdown, or just create a subfolder in Drive.
 - The **Recipe Index** spreadsheet is what the app reads to list recipes. Add, move and delete recipes through the app so it stays in sync. If you delete a Doc straight from Drive, also delete its row in the spreadsheet.
-- **Updating the code later:** paste in the new code, then **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The URL stays the same.
-- **GitHub backup:** this folder is a private GitHub repo. Changes made with Claude Code are committed and pushed automatically when Claude finishes a reply.
+- **Updating the app's screen** (anything in `docs/`): push it to GitHub and GitHub Pages updates within a minute or two. Claude Code pushes automatically when it finishes a reply. On the phone, close and reopen the app to get the new version.
+- **Updating the server** (`Code.gs`): paste the new code into Apps Script, then **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The `/exec` link stays the same, so `config.js` doesn't change.
+- **Lost or shared phone:** change `APP_PASSCODE` in Apps Script. Every phone has to enter the new passcode. **Settings → Forget passcode on this phone** clears it from one phone.

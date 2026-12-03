@@ -17,15 +17,68 @@ var ARCHIVE = '_Originals'; // where old PDFs/photos go once they're turned into
 
 // ---------------------------------------------------------------- web app
 
-function doGet(e) {
-  var t = HtmlService.createTemplateFromFile('Index');
-  var shared = (e && e.parameter && (e.parameter.url || e.parameter.text)) || '';
-  // Embedded in a <script> tag, so make it a safe JS string literal.
-  t.sharedUrlJson = JSON.stringify(String(shared)).replace(/</g, '\\u003c');
-  return t.evaluate()
-    .setTitle('Recipe Box')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+// The app's screen lives on GitHub Pages (docs/index.html). It sends each request here
+// as a POST: { fn: 'getAppState', args: [...], key: '<passcode>' }. This script runs as
+// its owner and can change files in the recipe folder, so every request must carry the
+// passcode saved in Project Settings > Script properties as APP_PASSCODE.
+
+/** The only functions the app may call. Anything else is refused. */
+var API = {
+  getAppState: getAppState, setFolder: setFolder,
+  importRecipe: importRecipe, importPhotos: importPhotos,
+  saveRecipe: saveRecipe, updateRecipe: updateRecipe, getRecipe: getRecipe,
+  changeCategory: changeCategory, deleteRecipe: deleteRecipe,
+  setMark: setMark, getSharePdf: getSharePdf,
+  getCategoryTree: getCategoryTree, renameCategory: renameCategory,
+  scanDrive: scanDrive, importRecipeRows: importRecipeRows, convertOriginals: convertOriginals,
+  getWeissman: getWeissman, setWeissmanMark: setWeissmanMark
+};
+var MAX_BAD_KEYS = 10;        // wrong passcodes allowed...
+var BAD_KEY_WINDOW = 15 * 60; // ...per 15 minutes, before requests are refused for a while
+
+/** Opening the /exec link in a browser just says the server is up. */
+function doGet() {
+  return ContentService.createTextOutput(
+    'Recipe Box server is running. Open the app from its GitHub Pages address.');
+}
+
+function doPost(e) {
+  var out;
+  try {
+    var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    checkKey_(req.key);
+    if (!Object.prototype.hasOwnProperty.call(API, req.fn)) throw new Error('Unknown request.');
+    out = { ok: true, data: API[req.fn].apply(null, Array.isArray(req.args) ? req.args : []) };
+  } catch (err) {
+    out = { ok: false, error: String((err && err.message) || err).replace(/^Exception:\s*/, '') };
+    if (err && err.code) out.code = err.code;
+  }
+  return ContentService.createTextOutput(JSON.stringify(out))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Throws unless key matches the APP_PASSCODE script property. */
+function checkKey_(key) {
+  var want = PropertiesService.getScriptProperties().getProperty('APP_PASSCODE');
+  if (!want || String(want).trim().length < 6) {
+    throw keyError_('SETUP', 'The server has no passcode yet. In Apps Script, open Project Settings > ' +
+      'Script properties and add APP_PASSCODE (at least 6 characters).');
+  }
+  var cache = CacheService.getScriptCache();
+  var bad = Number(cache.get('badKeys') || 0);
+  if (bad >= MAX_BAD_KEYS) {
+    throw keyError_('LOCKED', 'Too many wrong passcodes. Wait 15 minutes and try again.');
+  }
+  if (typeof key !== 'string' || key !== String(want).trim()) {
+    cache.put('badKeys', String(bad + 1), BAD_KEY_WINDOW);
+    throw keyError_('KEY', key ? 'Wrong passcode.' : 'Passcode needed.');
+  }
+}
+
+function keyError_(code, message) {
+  var err = new Error(message);
+  err.code = code;
+  return err;
 }
 
 /** Everything the app needs on load. */

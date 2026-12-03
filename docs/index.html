@@ -2,9 +2,16 @@
 <html>
 <head>
 <meta charset="utf-8">
-<base target="_top">
+<title>Recipe Box</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c4512d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Recipe Box">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<script src="config.js"></script>
 <style>
   :root {
     --bg: #faf6f0; --card: #fff; --ink: #2b2420; --muted: #8a7d72; --line: #eadfd3;
@@ -233,6 +240,10 @@
     <p class="meta">Turns recipes imported from old PDFs and photos into formatted Google Docs like new ones, and moves the originals into a “_Originals” folder. Each Doc links to its original. Takes a few minutes — keep this screen open.</p>
     <div class="actions"><button class="btn ghost" id="convertBtn" onclick="doConvert()">Make Google Docs for imported recipes</button></div>
 
+    <h2 style="margin:30px 0 0">This phone</h2>
+    <p class="meta">This phone remembers the Recipe Box passcode. Forget it on a phone you’re giving away, or after you change the passcode.</p>
+    <div class="actions"><button class="btn ghost" onclick="lockPhone()">Forget passcode on this phone</button></div>
+
     <details style="margin-top:30px">
       <summary class="meta">Import recipe data</summary>
       <label for="importData">Paste import data</label>
@@ -270,19 +281,87 @@
   </div>
 </div>
 
+<div id="keySheet" class="sheet-bg hidden">
+  <form class="sheet" onsubmit="submitKey(); return false">
+    <h2 style="margin:0 0 4px;font-size:20px">Recipe Box passcode</h2>
+    <p class="meta" id="key-msg">Enter the passcode once and this phone will remember it.</p>
+    <label for="key-input">Passcode</label>
+    <input id="key-input" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+    <div class="actions"><button class="btn" type="submit">Unlock</button></div>
+  </form>
+</div>
+
 <script>
-  var SHARED_URL = <?!= sharedUrlJson ?>;
+  // ?url=… (or ?text=…) opens the app straight into importing that link, e.g. from an iPhone Shortcut.
+  var SHARED_URL = '';
+  try {
+    var qs = new URLSearchParams(location.search);
+    SHARED_URL = qs.get('url') || qs.get('text') || '';
+    if (SHARED_URL) history.replaceState(null, '', location.pathname); // so a refresh doesn't import it again
+  } catch (e) {}
   var savedCat = 'All';
   try { savedCat = localStorage.getItem('recipeBoxCat') || 'All'; } catch (e) {}
   var state = { recipes: [], categories: [], folderName: null, cat: savedCat, current: null, importedImage: '', importedMeta: {} };
 
+  // ------------------------------------------------ talking to the Apps Script server
+  // Every request goes to the /exec link in config.js with the passcode this phone saved.
+  var KEY_STORE = 'recipeBoxKey';
+  var keyWait = null; // one passcode prompt shared by every request waiting on it
+
+  function savedKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+  function forgetKey() { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
+
+  function askKey(message) {
+    if (!message && savedKey()) return Promise.resolve(savedKey());
+    if (keyWait) return keyWait.promise;
+    keyWait = {};
+    keyWait.promise = new Promise(function (resolve) { keyWait.resolve = resolve; });
+    $('key-msg').textContent = message || 'Enter the passcode once and this phone will remember it.';
+    $('key-input').value = '';
+    $('keySheet').classList.remove('hidden');
+    setTimeout(function () { $('key-input').focus(); }, 50);
+    return keyWait.promise;
+  }
+  function submitKey() {
+    var k = $('key-input').value.trim();
+    if (!k || !keyWait) return;
+    try { localStorage.setItem(KEY_STORE, k); } catch (e) {}
+    $('keySheet').classList.add('hidden');
+    var w = keyWait; keyWait = null;
+    w.resolve(k);
+  }
+  function lockPhone() {
+    forgetKey();
+    flash('This phone will ask for the passcode next time.');
+  }
+
   function call(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
-    return new Promise(function (resolve, reject) {
-      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (e) {
-        reject(new Error(e && e.message ? e.message.replace(/^Exception:\s*/, '') : String(e)));
+    var api = String(window.API_URL || '');
+    if (!/^https?:\/\/\S+$/.test(api) || /PASTE/.test(api)) {
+      return Promise.reject(new Error('This app isn’t connected to its server yet: put your Apps Script /exec link in config.js.'));
+    }
+    return askKey().then(function (key) {
+      return fetch(api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // plain text avoids a CORS preflight
+        body: JSON.stringify({ fn: fn, args: args, key: key })
+      }).catch(function () {
+        throw new Error('Can’t reach the Recipe Box server. Check your internet connection and try again.');
+      }).then(function (res) {
+        return res.json().catch(function () {
+          throw new Error('The Recipe Box server didn’t answer properly (' + res.status + '). ' +
+            'Check that its deployment is set to “Anyone”.');
+        });
+      }).then(function (out) {
+        if (out.ok) return out.data;
+        if (out.code === 'KEY') {
+          forgetKey();
+          return askKey(out.error === 'Wrong passcode.' ? 'That passcode didn’t work. Try again.' : '')
+            .then(function () { return call.apply(null, [fn].concat(args)); });
+        }
+        throw new Error(out.error || 'Something went wrong.');
       });
-      r[fn].apply(r, args);
     });
   }
   function $(id) { return document.getElementById(id); }
@@ -323,7 +402,7 @@
       });
     }
     $('folderInfo').innerHTML = s.folderName
-      ? 'Saving to <a href="' + esc(s.folderUrl) + '">' + esc(s.folderName) + '</a>.'
+      ? 'Saving to <a href="' + esc(s.folderUrl) + '" target="_blank">' + esc(s.folderName) + '</a>.'
       : 'Not set yet.';
     fillCategorySelect();
     renderCats(); renderList();
